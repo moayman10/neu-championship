@@ -689,11 +689,52 @@ function aReq(){return adm.reqs.length?adm.reqs.map(r=>`<div class="card stack">
  <div class="row">${jersey(r.home_kit,34)}<span class="xs">${t('kitHome')}</span>${jersey(r.away_kit,34)}<span class="xs">${t('kitAway')}</span></div>
  <div class="xs">${(r.players||[]).map(p=>`${esc(p.name)} · ID: ${esc(p.student_id)} · ${esc(p.phone||'-')}`).join('<br>')}</div>
  <div class="row"><select id="rg-${esc(r.id)}" style="flex:1;min-width:140px">${S.groups.map(g=>opt(g,g,'')).join('')}</select><button class="btn ok" data-act="accept" data-id="${esc(r.id)}">${t('accept')}</button><button class="btn dng" data-act="rejectReq" data-id="${esc(r.id)}">${t('reject')}</button></div></div>`).join(''):`<p class="c mut" style="padding:24px">${t('noReqs')}</p>`;}
-async function accept(id){const r=adm.reqs.find(x=>x.id===id);if(!r)return;if(S.teams.some(x=>x.name.trim().toLowerCase()===r.team_name.trim().toLowerCase()))return err('vDupTeam');
- const grp=$('rg-'+id).value,tid=nextId(S.teams),pl=r.players.map(p=>({pid:uid(),name:p.name,sid:p.student_id,phone:p.phone||''}));
- if(!commit(()=>S.teams.push({id:tid,name:r.team_name,group:grp,homeKit:mkKit(r.home_kit),awayKit:mkKit(r.away_kit,'#ffffff','#003366'),players:pl.map(p=>({pid:p.pid,name:p.name}))})))return;
- try{const a=await sb.from('team_contacts').upsert(pl.map(p=>({pid:p.pid,team_id:tid,name:p.name,student_id:p.sid,phone:p.phone})));if(a.error)throw a.error;const b=await sb.from('registrations').update({status:'approved'}).eq('id',id);if(b.error)throw b.error;}catch(e){console.error(e);err('saveFail');}
- toast(t('reqAccepted'),'ok');await loadRequests();renderAdmin();}
+async function accept(id){
+  const r = adm.reqs.find(x => String(x.id) === String(id));
+  if (!r) return toast('Request not found', 'err');
+  if (ver < 0) return err('notReady');
+  if (S.teams.some(x => x.name.trim().toLowerCase() === String(r.team_name || '').trim().toLowerCase())) {
+    return err('vDupTeam');
+  }
+  const sel = $('rg-' + id);
+  const grp = sel ? sel.value : (S.groups[0] || '');
+  const tid = nextId(S.teams);
+  const pl = (r.players || []).map(p => ({
+    pid: uid(),
+    name: p.name,
+    sid: p.student_id,
+    phone: p.phone || ''
+  }));
+
+  if (!commit(() => {
+    S.teams.push({
+      id: tid,
+      name: r.team_name,
+      group: grp,
+      homeKit: mkKit(r.home_kit),
+      awayKit: mkKit(r.away_kit, '#ffffff', '#003366'),
+      players: pl.map(p => ({ pid: p.pid, name: p.name }))
+    });
+  })) return;
+
+  try {
+    const a = await sb.from('team_contacts').upsert(
+      pl.map(p => ({ pid: p.pid, team_id: tid, name: p.name, student_id: p.sid, phone: p.phone }))
+    );
+    if (a.error) throw a.error;
+
+    const b = await sb.from('registrations').update({ status: 'approved' }).eq('id', r.id);
+    if (b.error) throw b.error;
+  } catch (e) {
+    console.error('accept error:', e);
+    toast(t('saveFail') + ': ' + (e.message || e.details || ''), 'err');
+    return;
+  }
+
+  toast(t('reqAccepted'), 'ok');
+  await loadRequests();
+  renderAdmin();
+}
 async function rejectReq(id){if(!confirm(t('confirmDel')))return;const{error}=await sb.from('registrations').update({status:'rejected'}).eq('id',id);if(error)return err('saveFail');toast(t('reqRejected'),'ok');await loadRequests();renderAdmin();}
 
 /* ----- knockout (admin) ----- */
